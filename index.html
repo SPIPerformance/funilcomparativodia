@@ -16,7 +16,9 @@
   --acc:rgb(0,107,63);
   --accbg:rgba(0,107,63,.10);
   --good:rgb(0,107,63);
+  --goodbg:rgba(0,107,63,.12);
   --bad:#b42318;
+  --badbg:rgba(180,35,24,.10);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -86,6 +88,44 @@ table.funil-tbl tr.tot td{background:#f3f4f6 !important;font-weight:700;border-t
 table.funil-tbl tr.tot td.conv-tot{background:#fff !important}
 table.funil-tbl tr.sep-top td{border-top:1.5px solid #cbd2dc}
 table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
+
+.resumo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:12px}
+.resumo-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 1px 3px rgba(20,30,60,.05)}
+.resumo-card h2{font-size:15px;font-weight:700;margin:0 0 12px;color:var(--txt)}
+table.comp-tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.comp-tbl th,table.comp-tbl td{padding:8px 10px;border-bottom:1px solid #eef1f5;font-size:12.5px}
+table.comp-tbl thead th{background:#eef5f1;color:var(--txt);font-weight:700;text-align:right;border-bottom:1px solid #d7e6de}
+table.comp-tbl thead th:first-child{text-align:left;border-radius:8px 0 0 8px}
+table.comp-tbl thead th:last-child{border-radius:0 8px 8px 0;text-align:center}
+table.comp-tbl tbody td{text-align:right;color:var(--txt)}
+table.comp-tbl tbody td:first-child{text-align:left;font-weight:700}
+table.comp-tbl tbody td:last-child{text-align:center}
+table.comp-tbl tbody tr:last-child td{border-bottom:none}
+.pill-var{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:700;font-size:12px}
+.pill-var.pos{background:var(--goodbg);color:var(--good)}
+.pill-var.neg{background:var(--badbg);color:var(--bad)}
+.pill-var.neu{background:#f3f4f6;color:var(--mut)}
+.exec-box{
+  position:relative;
+  background:#f2f8f5;
+  border-radius:10px;
+  padding:14px 16px 14px 20px;
+  color:var(--txt);
+  font-size:13px;
+  line-height:1.5;
+  overflow:hidden;
+}
+.exec-box::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:0;
+  bottom:0;
+  width:4px;
+  background:var(--acc);
+  border-radius:4px 0 0 4px;
+}
+
 #msg{padding:12px 14px;border-radius:10px;background:var(--accbg);color:var(--acc);margin-top:12px}
 #msg.err{background:transparent;border:1px solid var(--bad);color:var(--bad)}
 .note{color:var(--mut);font-size:11.5px;margin-top:8px}
@@ -96,7 +136,7 @@ table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
   <div class="top-bar">
     <div>
       <h1>Comparativo Funil – Acumulado até o dia 30</h1>
-      <div class="sub" id="fonte">Carregando base…</div>
+      <div class="sub" id="fonte">Fonte: Painel Funil</div>
     </div>
     <div class="atualizado" id="atualizadoEm">Atualizado em: –</div>
   </div>
@@ -128,6 +168,17 @@ table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
       </div>
       <div class="wrap" id="areaTabelas"></div>
     </div>
+
+    <div class="resumo-grid" id="areaResumo">
+      <div class="resumo-card">
+        <h2>Comparação do funil</h2>
+        <div class="wrap" id="compFunil"></div>
+      </div>
+      <div class="resumo-card">
+        <h2>Leitura executiva</h2>
+        <div class="exec-box" id="leituraExec"></div>
+      </div>
+    </div>
   </div>
 </main>
 
@@ -151,11 +202,13 @@ const ETAPAS = [
   {
     k: 'LEAD',
     tituloBloco: 'Leads',
+    nomeResumo: 'Leads',
     nomeCompacto: 'LEAD'
   },
   {
     k: 'DOCUMENTAÇÃO ENVIADA',
     tituloBloco: 'Doc. Enviada',
+    nomeResumo: 'Documentações',
     nomeCompacto: 'DOCUMENTAÇÃO ENVIADA',
     extras: [
       { label: 'Lead->Doc', tipo: 'conv', numIdx: 1, denIdx: 0 },
@@ -165,6 +218,7 @@ const ETAPAS = [
   {
     k: 'CPF: COND. PEND.|APRV. PEND.|COND.|APRV.',
     tituloBloco: 'CPF Aprov. Cond. (Geral)',
+    nomeResumo: 'CPF aprovado',
     nomeCompacto: 'CPF: COND. PEND. | APRV. PEND. | COND. | APRV.',
     extras: [
       { label: 'Doc->CPF', tipo: 'conv', numIdx: 2, denIdx: 1 }
@@ -173,6 +227,7 @@ const ETAPAS = [
   {
     k: 'CONTRATO ASSINADO',
     tituloBloco: 'Assinados',
+    nomeResumo: 'Contratos assinados',
     nomeCompacto: 'CONTRATO ASSINADO',
     extras: [
       { label: 'CPF->Ass.', tipo: 'conv', numIdx: 3, denIdx: 2 }
@@ -185,7 +240,17 @@ const CANAIS = [['todos','Todos'],['HOUSE','House'],['IMOB','IMOB']];
 
 const $ = id => document.getElementById(id);
 const fmt = n => n == null || isNaN(n) ? '–' : Math.round(n).toLocaleString('pt-BR');
+const fmtDiff = n => {
+  if (n == null || isNaN(n)) return '–';
+  const r = Math.round(n);
+  return (r > 0 ? '+' : '') + r.toLocaleString('pt-BR');
+};
 const pct1 = n => n == null || !isFinite(n) ? '–' : (n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+const pctVar = n => {
+  if (n == null || !isFinite(n)) return '–';
+  const val = (n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  return (n > 0 ? '+' : '') + val;
+};
 const pct0 = n => n == null || !isFinite(n) ? '–' : Math.round(n * 100).toLocaleString('pt-BR') + '%';
 const razao = (a, b) => b ? a / b : null;
 
@@ -301,7 +366,7 @@ function processar(buf, nome) {
     S.dtIni = 0;
     S.dtFim = meses.length - 1;
 
-    $('fonte').textContent = 'Fonte: ' + nome + ' · aba "' + CONFIG.ABA + '" · ' + meses[0] + ' a ' + meses[meses.length - 1];
+    $('fonte').textContent = 'Fonte: Painel Funil';
     $('msg').hidden = true;
     $('painel').hidden = false;
     $('conteudo').hidden = false;
@@ -459,6 +524,58 @@ function formatarMesHeader(m) {
   return m.replace(/\/20(\d{2})$/, '/$1').toLowerCase();
 }
 
+function renderResumo(regsSelecionadas, idxs, totaisPorEtapa) {
+  const lastPos = idxs.length - 1;
+  const prevPos = idxs.length > 1 ? idxs.length - 2 : null;
+  const mesAtualLabel = D.meses[idxs[lastPos]];
+  const mesAntLabel = prevPos != null ? D.meses[idxs[prevPos]] : null;
+
+  let compHtml = '<table class="comp-tbl"><thead><tr><th>Etapa</th>';
+  if (mesAntLabel) compHtml += '<th>' + mesAntLabel + '</th>';
+  compHtml += '<th>' + mesAtualLabel + '</th><th>Diferença</th><th>Variação</th></tr></thead><tbody>';
+
+  ETAPAS.forEach((e, i) => {
+    const atual = totaisPorEtapa[i][lastPos];
+    const ant = prevPos != null ? totaisPorEtapa[i][prevPos] : null;
+    const diff = ant != null ? atual - ant : null;
+    const varPct = ant ? (atual - ant) / ant : null;
+
+    let pillClass = 'neu';
+    if (varPct != null && isFinite(varPct)) {
+      if (varPct > 0) pillClass = 'pos';
+      else if (varPct < 0) pillClass = 'neg';
+    }
+
+    compHtml += '<tr><td>' + e.nomeResumo + '</td>';
+    if (mesAntLabel) compHtml += '<td>' + fmt(ant) + '</td>';
+    compHtml += '<td>' + fmt(atual) + '</td>';
+    compHtml += '<td>' + fmtDiff(diff) + '</td>';
+    compHtml += '<td><span class="pill-var ' + pillClass + '">' + pctVar(varPct) + '</span></td></tr>';
+  });
+
+  compHtml += '</tbody></table>';
+  $('compFunil').innerHTML = compHtml;
+
+  const recorteNome = regsSelecionadas.length === 1
+    ? regsSelecionadas[0]
+    : (regsSelecionadas.length === D.regionais.length ? 'DIRETORIA SPI' : regsSelecionadas.join(', '));
+
+  const assAtual = totaisPorEtapa[3][lastPos];
+  const assAnt = prevPos != null ? totaisPorEtapa[3][prevPos] : null;
+  const assVar = assAnt ? (assAtual - assAnt) / assAnt : null;
+
+  let textoExec = 'No recorte de <b>' + recorteNome + '</b>, os contratos assinados ';
+  if (prevPos != null) {
+    textoExec += 'passaram de <b>' + fmt(assAnt) + '</b> em ' + mesAntLabel +
+      ' para <b>' + fmt(assAtual) + '</b> em ' + mesAtualLabel +
+      ', uma variação de <b>' + pctVar(assVar) + '</b>.';
+  } else {
+    textoExec += 'somaram <b>' + fmt(assAtual) + '</b> em ' + mesAtualLabel + '.';
+  }
+  textoExec += ' O mês atual corresponde ao mês mais recente disponível no recorte e pode estar incompleto.';
+  $('leituraExec').innerHTML = textoExec;
+}
+
 function render() {
   const area = $('areaTabelas');
   const regsSelecionadas = D.regionais.filter(r => S.regs.has(r));
@@ -467,6 +584,8 @@ function render() {
     $('tKpi').textContent = 'Selecione ao menos uma regional';
     $('kpis').innerHTML = '';
     area.innerHTML = '<div style="padding:12px;color:var(--mut)">Selecione ao menos uma regional para exibir os dados.</div>';
+    $('compFunil').innerHTML = '';
+    $('leituraExec').textContent = 'Selecione ao menos uma regional para gerar a leitura executiva.';
     return;
   }
 
@@ -492,6 +611,8 @@ function render() {
     const anterior = prevPos != null ? totaisPorEtapa[i][prevPos] : null;
     return '<div class="kpi"><span>' + e.tituloBloco + '</span><b>' + fmt(atual) + '</b>' + delta(atual, anterior) + '</div>';
   }).join('');
+
+  renderResumo(regsSelecionadas, idxs, totaisPorEtapa);
 
   if (regsSelecionadas.length === 1) {
     const regUnica = regsSelecionadas[0];
