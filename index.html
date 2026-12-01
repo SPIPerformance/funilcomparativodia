@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funil comparativo – SPI</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#fff;--card:#fff;--txt:#1d2433;--mut:#6b7385;--line:#e8ebf0;--acc:#2563eb;--accbg:#eef4ff;--good:#16794a;--bad:#b42318}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:16px;box-shadow:0 1px 3px rgba(20,30,60,.06)}
+.leg{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin-bottom:10px}.leg i{width:140px;height:10px;border-radius:6px;background:linear-gradient(90deg,#f8b4b4,#fff3c4,#b7e4c7)}
+.filters{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.fg label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button.chip{border:1px solid var(--line);background:var(--card);color:var(--txt);padding:5px 11px;border-radius:999px;cursor:pointer;font:inherit}
+button.chip.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+button.link{background:none;border:0;color:var(--acc);cursor:pointer;font:inherit;padding:5px 4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--txt);padding:6px 14px;cursor:pointer;font:inherit}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--acc);color:#fff;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--mut)}
+.kpi i{font-style:normal;font-size:12px}.up{color:var(--good)}.dn{color:var(--bad)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+th{font-size:12px;color:var(--mut);font-weight:600}
+tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+tr.pct td{color:var(--mut)}
+#msg{padding:14px;border-radius:10px;background:var(--accbg);margin-top:14px}
+#msg.err{background:transparent;border:1px solid var(--bad);color:var(--bad)}
+.note{color:var(--mut);font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Funil comparativo – SPI</h1>
+  <div class="sub" id="fonte">Carregando base…</div>
+
+  <div id="msg" hidden></div>
+
+  <div class="card" id="painel" hidden>
+    <div class="filters">
+      <div class="fg"><label>Canal</label>
+        <div class="seg" id="fCanal"></div></div>
+      <div class="fg" style="flex:1;min-width:260px"><label>Regional</label>
+        <div class="chips" id="fReg"></div></div>
+    </div>
+    <div class="note" id="notaFiltro"></div>
+  </div>
+
+  <div id="conteudo" hidden>
+    <div class="card"><h2 id="tKpi"></h2><div class="kpis" id="kpis"></div></div>
+    <div class="card"><h2>Funil consolidado por mês</h2><div class="leg">Cor por linha: <span>pior mês</span><i></i><span>melhor mês</span></div><div class="wrap"><table id="tFunil"></table></div></div>
+    <div class="card">
+      <h2>Por regional</h2><div class="leg">Cor por linha: <span>pior mês</span><i></i><span>melhor mês</span></div>
+      <div class="chips" id="fEtapa" style="margin-bottom:10px"></div>
+      <div class="wrap"><table id="tReg"></table></div>
+    </div>
+  </div>
+</main>
+
+<script>
+/* ================= CONFIGURAÇÃO ================= */
+const CONFIG = {
+  // Nome exato do arquivo no repositório (precisa ser idêntico). Caminho da planilha no repositório. Relativo funciona no GitHub Pages;
+  // também aceita a URL raw: https://raw.githubusercontent.com/USUARIO/REPO/main/arquivo.xlsx
+  ARQUIVO: 'Funil comparativo de cada dia - V 2.xlsx',
+  ABA: 'Comparativo Dia',
+  // Regionais marcadas ao abrir (a planilha original soma só SP INT 1–6 no "Dir. SPI")
+  REGIONAIS_PADRAO: /^SP INT/
+};
+const ETAPAS = [
+  {k:'LEAD', nome:'Leads'},
+  {k:'DOCUMENTAÇÃO ENVIADA', nome:'Doc. enviada'},
+  {k:'CPF: COND. PEND.|APRV. PEND.|COND.|APRV.', nome:'CPF aprov./cond.'},
+  {k:'CONTRATO ASSINADO', nome:'Assinados'}
+];
+const CANAIS = [['todos','Todos'],['HOUSE','House'],['IMOB','IMOB']];
+/* ================================================= */
+
+const $ = id => document.getElementById(id);
+const fmt = n => n==null||isNaN(n) ? '–' : Math.round(n).toLocaleString('pt-BR');
+const pct = n => n==null||!isFinite(n) ? '–' : (n*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+let D = {meses:[],linhas:[],regionais:[]};
+let S = {canal:'todos', regs:new Set(), etapa:0};
+
+function msg(t, err){const m=$('msg');m.hidden=false;m.className=err?'err':'';m.innerHTML=t}
+
+async function carregar(){
+  try{
+    const r = await fetch(encodeURI(CONFIG.ARQUIVO)+'?v='+Date.now());
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    processar(await r.arrayBuffer(), CONFIG.ARQUIVO);
+  }catch(e){
+    msg('Não consegui ler <b>'+CONFIG.ARQUIVO+'</b> automaticamente ('+e.message+'). '+
+        'Isso é normal ao abrir o HTML direto do computador. Selecione a planilha aqui: '+
+        '<input type="file" id="up" accept=".xlsx,.xlsm">', false);
+    $('up').onchange = async ev => { const f=ev.target.files[0]; if(f) processar(await f.arrayBuffer(), f.name); };
+  }
+}
+
+function processar(buf, nome){
+  try{
+    const wb = XLSX.read(buf,{type:'array'});
+    const ws = wb.Sheets[CONFIG.ABA];
+    if(!ws) throw new Error('Aba "'+CONFIG.ABA+'" não encontrada. Abas: '+wb.SheetNames.join(', '));
+    const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
+    const h = rows.findIndex(r => r[1]==='canal_loja' && r[2]==='regional');
+    if(h<0) throw new Error('Cabeçalho (canal_loja / regional) não encontrado.');
+    const cab = rows[h], ini = 4, meses=[], idx=[];
+    for(let c=ini;c<cab.length;c++){ if(typeof cab[c]==='string' && /^[A-Za-zç]{3}\/\d{4}$/.test(cab[c])){meses.push(cab[c]);idx.push(c);} else break; }
+    const linhas=[];
+    for(let i=h+1;i<rows.length;i++){
+      const r=rows[i]; if(!r[1]||!r[2]||!r[3]) break;
+      linhas.push({canal:String(r[1]).trim().toUpperCase(),reg:String(r[2]).trim(),etapa:String(r[3]).trim(),v:idx.map(c=>+r[c]||0)});
+    }
+    D={meses,linhas,regionais:[...new Set(linhas.map(l=>l.reg))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}))};
+    S.regs=new Set(D.regionais.filter(r=>CONFIG.REGIONAIS_PADRAO.test(r)));
+    $('fonte').textContent='Fonte: '+nome+' · aba "'+CONFIG.ABA+'" · '+meses[0]+' a '+meses[meses.length-1];
+    $('msg').hidden=true; $('painel').hidden=false; $('conteudo').hidden=false;
+    montarFiltros(); render();
+  }catch(e){ msg(e.message,true); }
+}
+
+function canalOk(c){ return S.canal==='todos' || (S.canal==='IMOB' ? c==='IMOB' : c!=='IMOB'); } // House = tudo que não é IMOB (HOUSE + AGS), igual às fórmulas da planilha
+
+function montarFiltros(){
+  $('fCanal').innerHTML=''; CANAIS.forEach(([k,t])=>{const b=document.createElement('button');b.textContent=t;b.className=S.canal===k?'on':'';b.onclick=()=>{S.canal=k;montarFiltros();render()};$('fCanal').appendChild(b)});
+  const box=$('fReg'); box.innerHTML='';
+  D.regionais.forEach(r=>{const b=document.createElement('button');b.className='chip'+(S.regs.has(r)?' on':'');b.textContent=r;b.onclick=()=>{S.regs.has(r)?S.regs.delete(r):S.regs.add(r);montarFiltros();render()};box.appendChild(b)});
+  [['Todas',()=>new Set(D.regionais)],['Só SP INT',()=>new Set(D.regionais.filter(r=>CONFIG.REGIONAIS_PADRAO.test(r)))],['Limpar',()=>new Set()]].forEach(([t,f])=>{const b=document.createElement('button');b.className='link';b.textContent=t;b.onclick=()=>{S.regs=f();montarFiltros();render()};box.appendChild(b)});
+  $('notaFiltro').textContent='House = canais HOUSE + AGS (todos exceto IMOB), como nas fórmulas da planilha.';
+}
+
+// soma por etapa/mês respeitando filtros; reg opcional restringe a uma regional
+function soma(etapa, reg){
+  const out=D.meses.map(()=>0);
+  D.linhas.forEach(l=>{ if(l.etapa!==etapa||!canalOk(l.canal)||!S.regs.has(l.reg)||(reg&&l.reg!==reg)) return; l.v.forEach((x,i)=>out[i]+=x); });
+  return out;
+}
+function escala(vals){const v=vals.filter(x=>x!=null&&isFinite(x)),mn=Math.min(...v),mx=Math.max(...v);
+  const A=[248,180,180],B=[255,243,196],C=[183,228,199],mix=(p,q,t)=>p.map((x,i)=>Math.round(x+(q[i]-x)*t));
+  return x=>{if(x==null||!isFinite(x)||mx===mn)return '<td>';const t=(x-mn)/(mx-mn),c=t<.5?mix(A,B,t*2):mix(B,C,(t-.5)*2);return '<td style="background:rgb('+c+')">'}}
+const razao=(a,b)=>b?a/b:null;
+const lastIdx=()=>D.meses.length-1;
+
+function delta(a,b){ if(!b) return ''; const d=a/b-1; return '<i class="'+(d>=0?'up':'dn')+'">'+(d>=0?'▲ ':'▼ ')+pct(Math.abs(d))+' vs mês ant.</i>'; }
+
+function render(){
+  const n=lastIdx(), s=ETAPAS.map(e=>soma(e.k));
+  $('tKpi').textContent='Último mês: '+D.meses[n]+' · '+(S.canal==='todos'?'todos os canais':CANAIS.find(c=>c[0]===S.canal)[1])+' · '+S.regs.size+' regional(is)';
+  $('kpis').innerHTML = ETAPAS.map((e,i)=>'<div class="kpi"><span>'+e.nome+'</span><b>'+fmt(s[i][n])+'</b>'+delta(s[i][n],s[i][n-1])+'</div>').join('')
+    + '<div class="kpi"><span>Conversão Lead → Assinado</span><b>'+pct(razao(s[3][n],s[0][n]))+'</b></div>';
+
+  // funil consolidado
+  const th='<tr><th></th>'+D.meses.map(m=>'<th>'+m+'</th>').join('')+'</tr>';
+  let h=th;
+  ETAPAS.forEach((e,i)=>{h+='<tr><td>'+e.nome+'</td>'+(f=>s[i].map(v=>f(v)+fmt(v)+'</td>').join(''))(escala(s[i]))+'</tr>'});
+  [['Lead → Doc.',0,1],['Doc. → CPF aprov.',1,2],['CPF aprov. → Assinado',2,3],['Lead → Assinado',0,3]].forEach(([t,a,b])=>{
+    h+='<tr class="pct"><td>'+t+'</td>'+(r=>{const f=escala(r);return r.map(x=>f(x)+pct(x)+'</td>').join('')})(s[a].map((v,i)=>razao(s[b][i],v)))+'</tr>'});
+  $('tFunil').innerHTML=h;
+
+  // por regional
+  $('fEtapa').innerHTML=''; ETAPAS.forEach((e,i)=>{const b=document.createElement('button');b.className='chip'+(S.etapa===i?' on':'');b.textContent=e.nome;b.onclick=()=>{S.etapa=i;render()};$('fEtapa').appendChild(b)});
+  const regs=D.regionais.filter(r=>S.regs.has(r)), tot=D.meses.map(()=>0);
+  let t=th;
+  regs.forEach(r=>{const v=soma(ETAPAS[S.etapa].k,r);v.forEach((x,i)=>tot[i]+=x);t+='<tr><td>'+r+'</td>'+(f=>v.map(x=>f(x)+fmt(x)+'</td>').join(''))(escala(v))+'</tr>'});
+  t+= regs.length ? '<tr class="tot"><td>Total</td>'+(f=>tot.map(x=>f(x)+fmt(x)+'</td>').join(''))(escala(tot))+'</tr>' : '<tr><td colspan="'+(D.meses.length+1)+'">Selecione ao menos uma regional.</td></tr>';
+  $('tReg').innerHTML=t;
+}
+
+carregar();
+</script>
+</body>
+</html>
