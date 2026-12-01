@@ -121,14 +121,17 @@ function processar(buf, nome){
     const ws = wb.Sheets[CONFIG.ABA];
     if(!ws) throw new Error('Aba "'+CONFIG.ABA+'" não encontrada. Abas: '+wb.SheetNames.join(', '));
     const rows = XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true});
-    const h = rows.findIndex(r => r[1]==='canal_loja' && r[2]==='regional');
-    if(h<0) throw new Error('Cabeçalho (canal_loja / regional) não encontrado.');
-    const cab = rows[h], ini = 4, meses=[], idx=[];
-    for(let c=ini;c<cab.length;c++){ if(typeof cab[c]==='string' && /^[A-Za-zç]{3}\/\d{4}$/.test(cab[c])){meses.push(cab[c]);idx.push(c);} else break; }
+    // localiza o cabeçalho em qualquer linha/coluna (a leitura pode deslocar o início da aba)
+    let h=-1,c0=-1;
+    for(let i=0;i<rows.length&&h<0;i++){const k=rows[i].findIndex(x=>String(x).trim()==='canal_loja'); if(k>=0&&String(rows[i][k+1]).trim()==='regional'){h=i;c0=k}}
+    if(h<0) throw new Error('Cabeçalho (canal_loja / regional) não encontrado na aba "'+CONFIG.ABA+'".');
+    const cab = rows[h], ini = c0+3, meses=[], idx=[];
+    for(let c=ini;c<cab.length;c++){ if(typeof cab[c]==='string' && /^[A-Za-zç]{3}\/\d{4}$/.test(cab[c].trim())){meses.push(cab[c].trim());idx.push(c);} else break; }
+    if(!meses.length) throw new Error('Colunas de meses (ex.: Jun/2025) não encontradas.');
     const linhas=[];
     for(let i=h+1;i<rows.length;i++){
-      const r=rows[i]; if(!r[1]||!r[2]||!r[3]) break;
-      linhas.push({canal:String(r[1]).trim().toUpperCase(),reg:String(r[2]).trim(),etapa:String(r[3]).trim(),v:idx.map(c=>+r[c]||0)});
+      const r=rows[i]; if(!r[c0]||!r[c0+1]||!r[c0+2]) break;
+      linhas.push({canal:String(r[c0]).trim().toUpperCase(),reg:String(r[c0+1]).trim(),etapa:String(r[c0+2]).trim(),v:idx.map(c=>+r[c]||0)});
     }
     D={meses,linhas,regionais:[...new Set(linhas.map(l=>l.reg))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}))};
     S.regs=new Set(D.regionais.filter(r=>CONFIG.REGIONAIS_PADRAO.test(r)));
