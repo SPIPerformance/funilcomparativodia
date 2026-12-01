@@ -16,11 +16,7 @@
   --acc:rgb(0,107,63);
   --accbg:rgba(0,107,63,.10);
   --good:rgb(0,107,63);
-  --goodbg:rgba(0,107,63,.12);
-  --warn:#9a5b00;
-  --warnbg:rgba(245,158,11,.14);
   --bad:#b42318;
-  --badbg:rgba(180,35,24,.10);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -90,59 +86,6 @@ table.funil-tbl tr.tot td{background:#f3f4f6 !important;font-weight:700;border-t
 table.funil-tbl tr.tot td.conv-tot{background:#fff !important}
 table.funil-tbl tr.sep-top td{border-top:1.5px solid #cbd2dc}
 table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
-
-.resumo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:12px}
-.resumo-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 1px 3px rgba(20,30,60,.05)}
-.resumo-card h2{font-size:15px;font-weight:700;margin:0 0 12px;color:var(--txt)}
-.insights-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.insight-item{
-  display:flex;
-  align-items:flex-start;
-  gap:8px;
-  padding:9px 11px;
-  border-radius:10px;
-  border:1px solid var(--line);
-  background:#fafbfc;
-  font-size:12.5px;
-  line-height:1.4;
-}
-.insight-item.alert{background:var(--badbg);border-color:rgba(180,35,24,.22)}
-.insight-item.warn{background:var(--warnbg);border-color:rgba(245,158,11,.28)}
-.insight-item.good{background:var(--goodbg);border-color:rgba(0,107,63,.22)}
-.tag-ins{
-  flex:none;
-  font-size:11px;
-  font-weight:700;
-  padding:2px 7px;
-  border-radius:999px;
-  background:#fff;
-  color:var(--txt);
-  border:1px solid rgba(0,0,0,.08);
-}
-.insight-item.alert .tag-ins{color:var(--bad)}
-.insight-item.warn .tag-ins{color:var(--warn)}
-.insight-item.good .tag-ins{color:var(--good)}
-.exec-box{
-  position:relative;
-  background:#f2f8f5;
-  border-radius:10px;
-  padding:14px 16px 14px 20px;
-  color:var(--txt);
-  font-size:13px;
-  line-height:1.5;
-  overflow:hidden;
-}
-.exec-box::before{
-  content:"";
-  position:absolute;
-  left:0;
-  top:0;
-  bottom:0;
-  width:4px;
-  background:var(--acc);
-  border-radius:4px 0 0 4px;
-}
-
 #msg{padding:12px 14px;border-radius:10px;background:var(--accbg);color:var(--acc);margin-top:12px}
 #msg.err{background:transparent;border:1px solid var(--bad);color:var(--bad)}
 .note{color:var(--mut);font-size:11.5px;margin-top:8px}
@@ -185,17 +128,6 @@ table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
       </div>
       <div class="wrap" id="areaTabelas"></div>
     </div>
-
-    <div class="resumo-grid" id="areaResumo">
-      <div class="resumo-card">
-        <h2>Insights</h2>
-        <ul class="insights-list" id="listaInsights"></ul>
-      </div>
-      <div class="resumo-card">
-        <h2>Leitura executiva</h2>
-        <div class="exec-box" id="leituraExec"></div>
-      </div>
-    </div>
   </div>
 </main>
 
@@ -220,13 +152,11 @@ const ETAPAS = [
   {
     k: 'LEAD',
     tituloBloco: 'Leads',
-    nomeResumo: 'Leads',
     nomeCompacto: 'LEAD'
   },
   {
     k: 'DOCUMENTAÇÃO ENVIADA',
     tituloBloco: 'Doc. Enviada',
-    nomeResumo: 'Documentações',
     nomeCompacto: 'DOCUMENTAÇÃO ENVIADA',
     extras: [
       { label: 'Lead->Doc', tipo: 'conv', numIdx: 1, denIdx: 0 },
@@ -236,7 +166,6 @@ const ETAPAS = [
   {
     k: 'CPF: COND. PEND.|APRV. PEND.|COND.|APRV.',
     tituloBloco: 'CPF Aprov. Cond. (Geral)',
-    nomeResumo: 'CPF aprovado',
     nomeCompacto: 'CPF: COND. PEND. | APRV. PEND. | COND. | APRV.',
     extras: [
       { label: 'Doc->CPF', tipo: 'conv', numIdx: 2, denIdx: 1 }
@@ -245,7 +174,6 @@ const ETAPAS = [
   {
     k: 'CONTRATO ASSINADO',
     tituloBloco: 'Assinados',
-    nomeResumo: 'Contratos assinados',
     nomeCompacto: 'CONTRATO ASSINADO',
     extras: [
       { label: 'CPF->Ass.', tipo: 'conv', numIdx: 3, denIdx: 2 }
@@ -259,11 +187,6 @@ const CANAIS = [['todos','Todos'],['HOUSE','House'],['IMOB','IMOB']];
 const $ = id => document.getElementById(id);
 const fmt = n => n == null || isNaN(n) ? '–' : Math.round(n).toLocaleString('pt-BR');
 const pct1 = n => n == null || !isFinite(n) ? '–' : (n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-const pctVar = n => {
-  if (n == null || !isFinite(n)) return '–';
-  const val = (n * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-  return (n > 0 ? '+' : '') + val;
-};
 const pct0 = n => n == null || !isFinite(n) ? '–' : Math.round(n * 100).toLocaleString('pt-BR') + '%';
 const razao = (a, b) => b ? a / b : null;
 
@@ -542,165 +465,6 @@ function formatarMesHeader(m) {
   return m.replace(/\/20(\d{2})$/, '/$1').toLowerCase();
 }
 
-function renderInsights(regsSelecionadas, idxs, totaisPorEtapa) {
-  const lastPos = idxs.length - 1;
-  const prevPos = idxs.length > 1 ? idxs.length - 2 : null;
-  const mesAtualLabel = D.meses[idxs[lastPos]];
-  const mesAntLabel = prevPos != null ? D.meses[idxs[prevPos]] : null;
-  const canalNome = S.canal === 'todos' ? 'todos os canais' : CANAIS.find(c => c[0] === S.canal)[1];
-
-  const insights = [];
-
-  const statsReg = regsSelecionadas.map(r => {
-    const leadsSerie = soma('LEAD', r, idxs);
-    const docSerie = soma('DOCUMENTAÇÃO ENVIADA', r, idxs);
-    const cpfSerie = soma('CPF: COND. PEND.|APRV. PEND.|COND.|APRV.', r, idxs);
-    const assSerie = soma('CONTRATO ASSINADO', r, idxs);
-
-    const leadLast = leadsSerie[lastPos];
-    const docLast = docSerie[lastPos];
-    const cpfLast = cpfSerie[lastPos];
-    const assLast = assSerie[lastPos];
-
-    const convLeadDocLast = razao(docLast, leadLast);
-    const convDocCpfLast = razao(cpfLast, docLast);
-
-    const leadPer = leadsSerie.reduce((a, b) => a + b, 0);
-    const docPer = docSerie.reduce((a, b) => a + b, 0);
-    const assPer = assSerie.reduce((a, b) => a + b, 0);
-
-    const docPrev = prevPos != null ? docSerie[prevPos] : null;
-    const assPrev = prevPos != null ? assSerie[prevPos] : null;
-
-    return {
-      reg: r,
-      leadLast, docLast, cpfLast, assLast,
-      docPrev, assPrev,
-      leadPer, docPer, assPer,
-      convLeadDocLast, convDocCpfLast
-    };
-  });
-
-  const totalLeadPer = statsReg.reduce((a, x) => a + x.leadPer, 0);
-  const totalAssPer = statsReg.reduce((a, x) => a + x.assPer, 0);
-  const totalLeadLast = statsReg.reduce((a, x) => a + x.leadLast, 0);
-  const totalDocLast = statsReg.reduce((a, x) => a + x.docLast, 0);
-  const totalCpfLast = statsReg.reduce((a, x) => a + x.cpfLast, 0);
-
-  // 1) Concentração de volume no período (leads ou assinaturas)
-  if (regsSelecionadas.length > 1 && totalAssPer > 0) {
-    const topAssPer = [...statsReg].sort((a, b) => b.assPer - a.assPer)[0];
-    const shareAss = topAssPer.assPer / totalAssPer;
-    if (shareAss >= 0.2) {
-      insights.push({
-        cls: 'good',
-        tag: 'Concentração',
-        txt: '<b>' + topAssPer.reg + '</b> concentra <b>' + pct1(shareAss) +
-             '</b> das assinaturas no período (' + fmt(topAssPer.assPer) + ' de ' + fmt(totalAssPer) + ').'
-      });
-    }
-  }
-
-  // 2) Gargalo de funil: onde a perda relativa é mais acentuada no último mês
-  if (totalLeadLast > 0 && totalDocLast > 0) {
-    const perdaLeadDoc = 1 - (totalDocLast / totalLeadLast);
-    const perdaDocCpf = totalCpfLast > 0 ? 1 - (totalCpfLast / totalDocLast) : 0;
-    if (perdaDocCpf > perdaLeadDoc && totalCpfLast > 0) {
-      const piorCpf = [...statsReg]
-        .filter(x => x.docLast > 0 && x.convDocCpfLast != null)
-        .sort((a, b) => a.convDocCpfLast - b.convDocCpfLast)[0];
-      if (piorCpf) {
-        insights.push({
-          cls: 'alert',
-          tag: 'Gargalo CPF',
-          txt: 'A maior perda relativa no último mês está entre Doc. enviada e CPF aprovado; <b>' +
-               piorCpf.reg + '</b> ficou em <b>' + pct1(piorCpf.convDocCpfLast) + '</b> em ' + mesAtualLabel + '.'
-        });
-      }
-    } else {
-      const piorDoc = [...statsReg]
-        .filter(x => x.leadLast > 0 && x.convLeadDocLast != null)
-        .sort((a, b) => a.convLeadDocLast - b.convLeadDocLast)[0];
-      if (piorDoc) {
-        insights.push({
-          cls: 'warn',
-          tag: 'Gargalo Doc.',
-          txt: 'A etapa de passagem de Lead para Doc. é o principal funil do recorte; <b>' +
-               piorDoc.reg + '</b> registrou <b>' + pct1(piorDoc.convLeadDocLast) + '</b> em ' + mesAtualLabel + '.'
-        });
-      }
-    }
-  }
-
-  // 3) Melhor mês do recorte em assinaturas
-  if (idxs.length > 1) {
-    const serieAssTotal = totaisPorEtapa[3];
-    let bestIdx = 0;
-    for (let i = 1; i < serieAssTotal.length; i++) {
-      if (serieAssTotal[i] > serieAssTotal[bestIdx]) bestIdx = i;
-    }
-    if (serieAssTotal[bestIdx] > 0) {
-      insights.push({
-        cls: 'good',
-        tag: 'Pico do período',
-        txt: 'O maior volume de assinaturas no período ocorreu em <b>' + D.meses[idxs[bestIdx]] +
-             '</b>, com <b>' + fmt(serieAssTotal[bestIdx]) + '</b> contratos.'
-      });
-    }
-  }
-
-  // 4) Participação de canal quando visualizando "Todos"
-  if (S.canal === 'todos') {
-    const houseAssLast = regsSelecionadas.reduce((a, r) => a + soma('CONTRATO ASSINADO', r, idxs, 'house')[lastPos], 0);
-    const allAssLast = totaisPorEtapa[3][lastPos];
-    if (allAssLast > 0) {
-      const shareHouse = houseAssLast / allAssLast;
-      const shareImob = 1 - shareHouse;
-      insights.push({
-        cls: 'warn',
-        tag: 'Mix de canal',
-        txt: 'Em ' + mesAtualLabel + ', as assinaturas dividiram-se em <b>' + pct1(shareHouse) +
-             '</b> House/AGS e <b>' + pct1(shareImob) + '</b> IMOB.'
-      });
-    }
-  } else if (prevPos != null && totalLeadPer > 0) {
-    const leadAntTotal = totaisPorEtapa[0][prevPos];
-    const leadAtualTotal = totaisPorEtapa[0][lastPos];
-    if (leadAntTotal > 0) {
-      const varLead = (leadAtualTotal - leadAntTotal) / leadAntTotal;
-      insights.push({
-        cls: varLead >= 0 ? 'good' : 'alert',
-        tag: 'Ritmo de leads',
-        txt: 'No canal <b>' + canalNome + '</b>, os leads variaram <b>' + pctVar(varLead) +
-             '</b> de ' + mesAntLabel + ' (' + fmt(leadAntTotal) + ') para ' + mesAtualLabel + ' (' + fmt(leadAtualTotal) + ').'
-      });
-    }
-  }
-
-  $('listaInsights').innerHTML = insights.slice(0, 4).map(it =>
-    '<li class="insight-item ' + it.cls + '"><span class="tag-ins">' + it.tag + '</span><span>' + it.txt + '</span></li>'
-  ).join('');
-
-  const recorteNome = regsSelecionadas.length === 1
-    ? regsSelecionadas[0]
-    : (regsSelecionadas.length === D.regionais.length ? 'DIRETORIA SPI' : regsSelecionadas.join(', '));
-
-  const assAtual = totaisPorEtapa[3][lastPos];
-  const assAnt = prevPos != null ? totaisPorEtapa[3][prevPos] : null;
-  const assVar = assAnt ? (assAtual - assAnt) / assAnt : null;
-
-  let textoExec = 'No recorte de <b>' + recorteNome + '</b> (' + canalNome + '), os contratos assinados ';
-  if (prevPos != null) {
-    textoExec += 'passaram de <b>' + fmt(assAnt) + '</b> em ' + mesAntLabel +
-      ' para <b>' + fmt(assAtual) + '</b> em ' + mesAtualLabel +
-      ', uma variação de <b>' + pctVar(assVar) + '</b>.';
-  } else {
-    textoExec += 'somaram <b>' + fmt(assAtual) + '</b> em ' + mesAtualLabel + '.';
-  }
-  textoExec += ' O mês atual corresponde ao mês mais recente disponível no recorte e pode estar incompleto.';
-  $('leituraExec').innerHTML = textoExec;
-}
-
 function render() {
   const area = $('areaTabelas');
   const regsSelecionadas = D.regionais.filter(r => S.regs.has(r));
@@ -709,8 +473,6 @@ function render() {
     $('tKpi').textContent = 'Selecione ao menos uma regional';
     $('kpis').innerHTML = '';
     area.innerHTML = '<div style="padding:12px;color:var(--mut)">Selecione ao menos uma regional para exibir os dados.</div>';
-    $('listaInsights').innerHTML = '<li class="insight-item">Selecione ao menos uma regional para gerar insights.</li>';
-    $('leituraExec').textContent = 'Selecione ao menos uma regional para gerar a leitura executiva.';
     return;
   }
 
@@ -736,8 +498,6 @@ function render() {
     const anterior = prevPos != null ? totaisPorEtapa[i][prevPos] : null;
     return '<div class="kpi"><span>' + e.tituloBloco + '</span><b>' + fmt(atual) + '</b>' + delta(atual, anterior) + '</div>';
   }).join('');
-
-  renderInsights(regsSelecionadas, idxs, totaisPorEtapa);
 
   if (regsSelecionadas.length === 1) {
     const regUnica = regsSelecionadas[0];
