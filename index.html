@@ -542,7 +542,7 @@ function render() {
   let html = '';
 
   ETAPAS.forEach(etapaObj => {
-    const extras = etapaObj.extras || [];
+    const extras = (etapaObj.extras || []).filter(ex => !(ex.tipo === 'house' && S.canal !== 'todos'));
     const dadosPorReg = regsSelecionadas.map(r => ({
       reg: r,
       vals: soma(etapaObj.k, r, idxs)
