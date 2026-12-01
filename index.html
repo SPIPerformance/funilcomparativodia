@@ -73,7 +73,12 @@ tr.pct td{color:var(--mut)}
 const CONFIG = {
   // Nome exato do arquivo no repositório (precisa ser idêntico). Caminho da planilha no repositório. Relativo funciona no GitHub Pages;
   // também aceita a URL raw: https://raw.githubusercontent.com/USUARIO/REPO/main/arquivo.xlsx
-  ARQUIVO: 'Funil comparativo de cada dia - V 2.xlsx',
+  ARQUIVO: ['Funil comparativo de cada dia - V.2.xlsx',
+    'funil.xlsx',
+    'Funil comparativo de cada dia - V 2.xlsx',
+    'Funil.comparativo.de.cada.dia.-.V.2.xlsx',
+    'Funil_comparativo_de_cada_dia_-_V_2.xlsx',
+    'Funil-comparativo-de-cada-dia-V-2.xlsx'],
   ABA: 'Comparativo Dia',
   // Regionais marcadas ao abrir (a planilha original soma só SP INT 1–6 no "Dir. SPI")
   REGIONAIS_PADRAO: /^SP INT/
@@ -96,16 +101,18 @@ let S = {canal:'todos', regs:new Set(), etapa:0};
 function msg(t, err){const m=$('msg');m.hidden=false;m.className=err?'err':'';m.innerHTML=t}
 
 async function carregar(){
-  try{
-    const r = await fetch(encodeURI(CONFIG.ARQUIVO)+'?v='+Date.now());
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    processar(await r.arrayBuffer(), CONFIG.ARQUIVO);
-  }catch(e){
-    msg('Não consegui ler <b>'+CONFIG.ARQUIVO+'</b> automaticamente ('+e.message+'). '+
-        'Isso é normal ao abrir o HTML direto do computador. Selecione a planilha aqui: '+
-        '<input type="file" id="up" accept=".xlsx,.xlsm">', false);
-    $('up').onchange = async ev => { const f=ev.target.files[0]; if(f) processar(await f.arrayBuffer(), f.name); };
+  const nomes=[].concat(CONFIG.ARQUIVO); let ultimo='';
+  for(const n of nomes){
+    try{
+      const r = await fetch(encodeURI(n)+'?v='+Date.now());
+      if(!r.ok){ultimo='HTTP '+r.status;continue}
+      return processar(await r.arrayBuffer(), n);
+    }catch(e){ultimo=e.message}
   }
+  msg('Não encontrei a planilha no mesmo endereço da página ('+ultimo+'). Tentei: <b>'+nomes.join(' · ')+'</b>. '+
+      'Confira o nome exato do arquivo no repositório (o GitHub pode trocar espaços por pontos) e ajuste <code>CONFIG.ARQUIVO</code>. '+
+      'Enquanto isso, selecione a planilha aqui: <input type="file" id="up" accept=".xlsx,.xlsm">', false);
+  $('up').onchange = async ev => { const f=ev.target.files[0]; if(f) processar(await f.arrayBuffer(), f.name); };
 }
 
 function processar(buf, nome){
