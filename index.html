@@ -95,7 +95,7 @@ table.funil-tbl tr.pct td:first-child{color:var(--mut);background:#fafbfc}
 <main>
   <div class="top-bar">
     <div>
-      <h1>Comparativo Funil – Acumulado até o dia 30</h1>
+      <h1 id="tituloFunil">Comparativo Funil – Acumulado até o dia anterior</h1>
       <div class="sub" id="fonte">Fonte: Painel Funil</div>
     </div>
     <div class="atualizado" id="atualizadoEm">Atualizado em: –</div>
@@ -145,7 +145,8 @@ const CONFIG = {
   ABA: 'Comparativo Dia',
   REGIONAIS_PADRAO: /^SP INT/,
   DATA_INICIO_PADRAO: /^jan\/?2026$/i,
-  ATUALIZADO_EM: ''
+  ATUALIZADO_EM: '',
+  DIAS_ATRAS_CORTE: 1   // critério de corte: dados sempre até D-1 (ontem)
 };
 
 const ETAPAS = [
@@ -233,6 +234,40 @@ function definirAtualizadoEm(rawHeader, fileLastModified) {
   $('atualizadoEm').textContent = 'Atualizado em: indisponível';
 }
 
+/* ===== Critério de corte: sempre até o dia anterior (D-1) ===== */
+const MESES_PT = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+
+function dataCorte() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - CONFIG.DIAS_ATRAS_CORTE);
+  return d;
+}
+
+function chaveMes(rotulo) {            // 'jan/2026' -> ano*12 + mês
+  const m = String(rotulo).trim().toLowerCase().match(/^([a-zç]{3})\/(\d{4})$/);
+  if (!m) return null;
+  const mi = MESES_PT.indexOf(m[1]);
+  return mi < 0 ? null : (+m[2]) * 12 + mi;
+}
+
+function aplicarCorte(meses, idx) {
+  const c = dataCorte();
+  const limite = c.getFullYear() * 12 + c.getMonth();
+  const mantem = meses.map(m => { const k = chaveMes(m); return k == null || k <= limite; });
+  if (!mantem.some(Boolean)) return { meses, idx };   // segurança: não zera a base
+  return { meses: meses.filter((_, i) => mantem[i]), idx: idx.filter((_, i) => mantem[i]) };
+}
+
+function atualizarRotulosCorte(diaUsado) {
+  const c = dataCorte();
+  const dia = diaUsado || c.getDate();
+  $('tituloFunil').textContent = 'Comparativo Funil – Acumulado até o dia ' + dia;
+  $('fonte').textContent = 'Fonte: Painel Funil · ' + (dia === c.getDate()
+    ? 'dados até ' + c.toLocaleDateString('pt-BR')
+    : 'dados até o dia ' + dia + ' (a base ainda não traz o dia ' + c.getDate() + ')');
+}
+
 function indiceJan2026(meses) {
   const idx = meses.findIndex(m => CONFIG.DATA_INICIO_PADRAO.test(String(m).trim()));
   return idx >= 0 ? idx : 0;
@@ -277,7 +312,9 @@ function processar(buf, nome) {
     }
     if (h < 0) throw new Error('Cabeçalho (canal_loja / regional) não encontrado.');
 
-    const cab = rows[h], ini = c0 + 3, meses = [], idx = [];
+    const cab = rows[h];
+    const temDia = String(cab[c0 + 3] == null ? '' : cab[c0 + 3]).trim().toLowerCase() === 'dia';
+    const ini = c0 + (temDia ? 4 : 3), meses = [], idx = [];
     for (let c = ini; c < cab.length; c++) {
       if (typeof cab[c] === 'string' && /^[A-Za-zç]{3}\/\d{4}$/.test(cab[c].trim())) {
         meses.push(cab[c].trim());
@@ -285,6 +322,10 @@ function processar(buf, nome) {
       } else break;
     }
     if (!meses.length) throw new Error('Colunas de meses não encontradas.');
+
+    const corte = aplicarCorte(meses, idx);
+    meses.splice(0, meses.length, ...corte.meses);
+    idx.splice(0, idx.length, ...corte.idx);
 
     const linhas = [];
     for (let i = h + 1; i < rows.length; i++) {
@@ -294,24 +335,37 @@ function processar(buf, nome) {
         canal: String(r[c0]).trim().toUpperCase(),
         reg: String(r[c0 + 1]).trim(),
         etapa: String(r[c0 + 2]).trim(),
+        dia: temDia && !isNaN(parseInt(r[c0 + 3], 10)) ? parseInt(r[c0 + 3], 10) : null,
         v: idx.map(c => +r[c] || 0)
       });
     }
 
+    // Critério de corte: só entram na base os dias do mês até o dia de ontem (D-1)
+    const diaMax = dataCorte().getDate();
+    const linhasCorte = linhas.filter(l => l.dia == null || l.dia <= diaMax);
+    const maiorDia = Math.max(0, ...linhas.map(l => l.dia || 0));
+
+    // Dia efetivo: o maior dia presente na coluna "dia" da planilha, limitado ao dia de ontem
+    const diaUsado = temDia && maiorDia > 0 ? Math.min(diaMax, maiorDia) : diaMax;
+
     D = {
       meses,
-      linhas,
-      regionais: [...new Set(linhas.map(l => l.reg))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }))
+      linhas: linhasCorte,
+      regionais: [...new Set(linhasCorte.map(l => l.reg))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }))
     };
     S.regs = new Set(D.regionais.filter(r => CONFIG.REGIONAIS_PADRAO.test(r)));
     S.dtIni = indiceJan2026(meses);
     S.dtFim = meses.length - 1;
 
-    $('fonte').textContent = 'Fonte: Painel Funil';
+    atualizarRotulosCorte(diaUsado);
     $('msg').hidden = true;
     $('painel').hidden = false;
     $('conteudo').hidden = false;
     montarFiltros();
+    if (temDia && maiorDia < diaMax) {
+      $('notaFiltro').textContent += ' ATENÇÃO: a planilha só traz dias até o ' + maiorDia +
+        ', mas o corte é o dia ' + diaMax + '. Atualize o segmentador "dia" da planilha para incluir todos os dias.';
+    }
     render();
   } catch (e) {
     msg(e.message, true);
