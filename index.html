@@ -161,7 +161,7 @@ const ETAPAS = [
     nomeCompacto: 'DOCUMENTAÇÃO ENVIADA',
     extras: [
       { label: 'Lead->Doc', tipo: 'conv', numIdx: 1, denIdx: 0 },
-      { label: '% House', tipo: 'house', etapaIdx: 1 }
+      { label: '% House', tipo: 'convhouse', numIdx: 1, denIdx: 0 }
     ]
   },
   {
@@ -472,7 +472,7 @@ function montarFiltros() {
     box.appendChild(b);
   });
 
-  $('notaFiltro').textContent = 'House = canais HOUSE + AGS (todos exceto IMOB). Selecionar 1 regional exibe a tabela compacta.';
+  $('notaFiltro').textContent = 'House = canais HOUSE + AGS (todos exceto IMOB). "% House" = conversão Lead->Doc só do House (docs House ÷ leads House). Selecionar 1 regional exibe a tabela compacta.';
 }
 
 function soma(etapa, reg, idxs, modoCanal = 'filtro') {
@@ -596,7 +596,7 @@ function render() {
   let html = '';
 
   ETAPAS.forEach(etapaObj => {
-    const extras = (etapaObj.extras || []).filter(ex => !(ex.tipo === 'house' && S.canal !== 'todos'));
+    const extras = (etapaObj.extras || []).filter(ex => !((ex.tipo === 'house' || ex.tipo === 'convhouse') && S.canal !== 'todos'));
     const dadosPorReg = regsSelecionadas.map(r => ({
       reg: r,
       vals: soma(etapaObj.k, r, idxs)
@@ -613,6 +613,11 @@ function render() {
           const den = soma(ETAPAS[ex.denIdx].k, item.reg, idxs)[lastPos];
           return razao(num, den);
         }
+        if (ex.tipo === 'convhouse') {
+          const num = soma(ETAPAS[ex.numIdx].k, item.reg, idxs, 'house')[lastPos];
+          const den = soma(ETAPAS[ex.denIdx].k, item.reg, idxs, 'house')[lastPos];
+          return razao(num, den);
+        }
         if (ex.tipo === 'house') {
           const vHouse = soma(ETAPAS[ex.etapaIdx].k, item.reg, idxs, 'house')[lastPos];
           const vTotal = soma(ETAPAS[ex.etapaIdx].k, item.reg, idxs, 'all')[lastPos];
@@ -626,6 +631,11 @@ function render() {
       if (ex.tipo === 'conv') {
         const num = regsSelecionadas.reduce((a, r) => a + soma(ETAPAS[ex.numIdx].k, r, idxs)[lastPos], 0);
         const den = regsSelecionadas.reduce((a, r) => a + soma(ETAPAS[ex.denIdx].k, r, idxs)[lastPos], 0);
+        return razao(num, den);
+      }
+      if (ex.tipo === 'convhouse') {
+        const num = regsSelecionadas.reduce((a, r) => a + soma(ETAPAS[ex.numIdx].k, r, idxs, 'house')[lastPos], 0);
+        const den = regsSelecionadas.reduce((a, r) => a + soma(ETAPAS[ex.denIdx].k, r, idxs, 'house')[lastPos], 0);
         return razao(num, den);
       }
       if (ex.tipo === 'house') {
