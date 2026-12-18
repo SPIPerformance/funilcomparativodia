@@ -143,6 +143,7 @@ const CONFIG = {
     'Funil-comparativo-de-cada-dia-V-2.xlsx'
   ],
   ABA: 'Comparativo Dia',
+  ABA_ASSINADOS: 'assinados_det',   // fonte dos Assinados do mês da DataBase
   REGIONAIS_PADRAO: /^SP INT/,
   DATA_INICIO_PADRAO: /^jan\/?2026$/i,
   ATUALIZADO_EM: '',
@@ -191,7 +192,7 @@ const pct1 = n => n == null || !isFinite(n) ? '–' : (n * 100).toLocaleString('
 const pct0 = n => n == null || !isFinite(n) ? '–' : Math.round(n * 100).toLocaleString('pt-BR') + '%';
 const razao = (a, b) => b ? a / b : null;
 
-let D = { meses: [], linhas: [], regionais: [] };
+let D = { meses: [], linhas: [], regionais: [], assDet: null };
 let S = { canal: 'todos', regs: new Set(), dtIni: 0, dtFim: 0 };
 
 function msg(t, err) {
@@ -298,6 +299,66 @@ async function carregar() {
   };
 }
 
+/* ===== Assinados vindos da aba assinados_det =====
+   A aba tem tabelas dinâmicas lado a lado (CanalLoja = All / (Vários itens) = House / IMOB),
+   cada uma com "Rótulos de Linha" (regional) x "# Vendas", para o mês da DataBase. */
+function lerDataBase(v) {
+  if (v == null) return null;
+  if (v instanceof Date) return v.getFullYear() * 12 + v.getMonth();
+  if (typeof v === 'number') {
+    const p = XLSX.SSF.parse_date_code(v);
+    return p ? p.y * 12 + (p.m - 1) : null;
+  }
+  const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? (+m[3]) * 12 + (+m[2] - 1) : null;
+}
+
+function canalDoBloco(v) {
+  const t = String(v == null ? '' : v).trim().toUpperCase();
+  if (t === 'ALL' || t === '(TUDO)' || t === 'TODOS') return 'todos';
+  if (t === 'IMOB') return 'IMOB';
+  if (t === 'HOUSE' || t === '(VÁRIOS ITENS)' || t === '(VARIOS ITENS)' || t === '(MULTIPLE ITEMS)') return 'HOUSE';
+  return null;
+}
+
+function lerAssinadosDet(wb) {
+  const ws = wb.Sheets[CONFIG.ABA_ASSINADOS];
+  if (!ws) return null;
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : (isFinite(parseFloat(v)) ? parseFloat(v) : 0);
+  const out = { mes: null, canais: {} };
+  for (let i = 0; i < rows.length; i++) {
+    (rows[i] || []).forEach((cel, c) => {
+      if (String(cel).trim() !== 'Rótulos de Linha') return;
+      let canal = null, mes = null;
+      for (let j = i - 1; j >= 0 && j >= i - 6; j--) {
+        const rot = String((rows[j] || [])[c] == null ? '' : rows[j][c]).trim();
+        if (rot === 'CanalLoja' && canal == null) canal = canalDoBloco(rows[j][c + 1]);
+        if (rot === 'DataBase' && mes == null) mes = lerDataBase(rows[j][c + 1]);
+      }
+      if (!canal || mes == null) return;
+      if (out.mes == null) out.mes = mes;
+      if (mes !== out.mes) return;
+      const regs = {};
+      for (let k = i + 1; k < rows.length; k++) {
+        const reg = (rows[k] || [])[c];
+        if (reg == null || String(reg).trim() === '') break;
+        if (/^total geral$/i.test(String(reg).trim())) break;
+        regs[String(reg).trim()] = num(rows[k][c + 1]);   // erros (#DIV/0! etc.) viram 0
+      }
+      out.canais[canal] = regs;
+    });
+  }
+  if (out.mes == null || !out.canais.todos) return null;
+  // House ausente: deriva como Todos − IMOB
+  if (!out.canais.HOUSE && out.canais.IMOB) {
+    const h = {};
+    Object.keys(out.canais.todos).forEach(r => { h[r] = out.canais.todos[r] - (out.canais.IMOB[r] || 0); });
+    out.canais.HOUSE = h;
+  }
+  return out;
+}
+
 function processar(buf, nome) {
   try {
     const wb = XLSX.read(buf, { type: 'array' });
@@ -351,7 +412,8 @@ function processar(buf, nome) {
     D = {
       meses,
       linhas: linhasCorte,
-      regionais: [...new Set(linhasCorte.map(l => l.reg))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }))
+      regionais: [...new Set(linhasCorte.map(l => l.reg))].sort((a, b) => a.localeCompare(b, 'pt', { numeric: true })),
+      assDet: lerAssinadosDet(wb)
     };
     S.regs = new Set(D.regionais.filter(r => CONFIG.REGIONAIS_PADRAO.test(r)));
     S.dtIni = indiceJan2026(meses);
@@ -472,11 +534,29 @@ function montarFiltros() {
     box.appendChild(b);
   });
 
-  $('notaFiltro').textContent = 'House = canais HOUSE + AGS (todos exceto IMOB). "% House" = conversão Lead->Doc só do House (docs House ÷ leads House). Selecionar 1 regional exibe a tabela compacta.';
+  $('notaFiltro').textContent = 'House = canais HOUSE + AGS (todos exceto IMOB). "% House" = conversão Lead->Doc só do House (docs House ÷ leads House). Selecionar 1 regional exibe a tabela compacta.' +
+    (D.assDet ? ' Assinados de ' + MESES_PT[D.assDet.mes % 12] + '/' + Math.floor(D.assDet.mes / 12) +
+      ' vêm da aba ' + CONFIG.ABA_ASSINADOS + '.' : '');
+}
+
+// Valor de Assinados da aba assinados_det para a regional/canal, ou null se não se aplica
+function assinadoDet(etapa, colIdx, reg, modoCanal) {
+  const A = D.assDet;
+  if (!A || etapa !== 'CONTRATO ASSINADO') return null;
+  if (chaveMes(D.meses[colIdx]) !== A.mes) return null;
+  const canal = modoCanal === 'house' ? 'HOUSE' : modoCanal === 'all' ? 'todos' : S.canal;
+  const tab = A.canais[canal];
+  if (!tab) return null;
+  return tab[reg] || 0;
 }
 
 function soma(etapa, reg, idxs, modoCanal = 'filtro') {
   const out = idxs.map(() => 0);
+  const det = idxs.map(colIdx => {
+    const regs = reg ? [reg] : D.regionais.filter(r => S.regs.has(r));
+    const vals = regs.map(r => assinadoDet(etapa, colIdx, r, modoCanal));
+    return vals.some(v => v != null) ? vals.reduce((a, v) => a + (v || 0), 0) : null;
+  });
   D.linhas.forEach(l => {
     if (l.etapa !== etapa) return;
     if (reg && l.reg !== reg) return;
@@ -489,6 +569,7 @@ function soma(etapa, reg, idxs, modoCanal = 'filtro') {
       out[pos] += (l.v[colIdx] || 0);
     });
   });
+  det.forEach((v, pos) => { if (v != null) out[pos] = v; });
   return out;
 }
 
